@@ -206,17 +206,17 @@
   environment.systemPackages =
     with pkgs;
     let
-      prismlauncher = pkgs.symlinkJoin {
-        name = "prismlauncher-wrapped";
-        paths = [ pkgs.prismlauncher ];
-        nativeBuildInputs = [ pkgs.makeWrapper ]; # Use nativeBuildInputs for build tools like makeWrapper
+      gdlauncherCarbon = pkgs.symlinkJoin {
+        name = "gdlauncher-carbon-wrapped";
+        paths = [ pkgs."gdlauncher-carbon" ];
+        nativeBuildInputs = [ pkgs.makeWrapper ];
         postBuild = ''
-          wrapProgram $out/bin/prismlauncher \
+          wrapProgram $out/bin/gdlauncher-carbon \
             --set __NV_PRIME_RENDER_OFFLOAD 1 \
             --set __GLX_VENDOR_LIBRARY_NAME nvidia \
             --set DRI_PRIME 1
         '';
-      }; # Removed the extra closing parenthesis here
+      };
     in
     [
       # dev
@@ -238,7 +238,7 @@
       xclip
       brave
       ntfs3g
-      prismlauncher
+      gdlauncherCarbon
 
       # file management (formerly implicit via COSMIC's cosmic-files)
       thunar # file manager

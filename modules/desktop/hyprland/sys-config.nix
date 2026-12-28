@@ -32,8 +32,9 @@
   };
 
   # GTK portal for file pickers / fallback where the hyprland portal
-  # doesn't cover a desktop interface.
+  # doesn't cover a desktop interface (OpenURI, etc.).
   xdg.portal.extraPortals = [ pkgs.xdg-desktop-portal-gtk ];
+  xdg.portal.config.common.default = [ "hyprland" "gtk" ];
 
   environment.systemPackages = with pkgs; [
     # NOTE: hyprpolkitagent is intentionally NOT here — home-manager owns it
@@ -144,4 +145,11 @@
 
   # XDG user directory management (Documents/Downloads/...).
   xdg.portal.enable = true;
+
+  # Default browser for portal/OpenURI handlers.
+  xdg.mime.defaultApplications = {
+    "text/html" = "brave-browser.desktop";
+    "x-scheme-handler/http" = "brave-browser.desktop";
+    "x-scheme-handler/https" = "brave-browser.desktop";
+  };
 }

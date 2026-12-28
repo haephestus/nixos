@@ -42,6 +42,8 @@
     permittedInsecurePackages = [
       "idea-oss-2025.3.4"
       "idea-oss-with-plugins-2025.3.4"
+      "intellij-idea-oss-2025.3.4"
+      "intellij-idea-oss-with-plugins-2025.3.4"
     ];
   };
 

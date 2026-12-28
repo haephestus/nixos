@@ -3,6 +3,10 @@
     # Nixppkgs
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
 
+    # Temporary pin: jetbrains-jdk build is broken on the current nixpkgs rev.
+    # Remove after bumping past the breakage. Costs an extra nixpkgs source.
+    nixpkgs-jetbrains.url = "github:NixOS/nixpkgs/62e0f05ede1da0d54515d4ea8ce9c733f12d9f08";
+
     # Security
     sops-nix.url = "github:Mic92/sops-nix";
 
@@ -22,6 +26,7 @@
     {
       self,
       nixpkgs,
+      nixpkgs-jetbrains,
       home-manager,
       lazyvim,
       sops-nix,
@@ -31,7 +36,44 @@
     let
       lib = nixpkgs.lib;
       system = "x86_64-linux";
-      pkgs = nixpkgs.legacyPackages.${system};
+      pkgsJetbrains = import nixpkgs-jetbrains {
+        inherit system;
+        config.allowUnfree = true;
+      };
+      pkgs = import nixpkgs {
+        inherit system;
+        config = {
+          allowUnfree = true;
+          permittedInsecurePackages = [
+            "idea-oss-2025.3.4"
+            "idea-oss-with-plugins-2025.3.4"
+            "intellij-idea-oss-2025.3.4"
+            "intellij-idea-oss-with-plugins-2025.3.4"
+          ];
+        };
+        overlays = [
+          (final: prev: {
+            # nixpkgs package declares 2.8 but source metadata is 2.7.
+            waypaper = prev.waypaper.overridePythonAttrs (old: {
+              postPatch = (old.postPatch or "") + ''
+                substituteInPlace waypaper/__main__.py \
+                  --replace-fail '__version__ = "2.7"' '__version__ = "${old.version}"'
+              '';
+            });
+
+            # jetbrains-jdk is broken on the bumped nixpkgs; use the previous pin.
+            jetbrains = prev.jetbrains // {
+              jdk = pkgsJetbrains.jetbrains.jdk;
+              jdk-21 = pkgsJetbrains.jetbrains.jdk-21;
+              jdk-no-jcef = pkgsJetbrains.jetbrains.jdk-no-jcef;
+              jdk-no-jcef-17 = pkgsJetbrains.jetbrains.jdk-no-jcef-17;
+              jdk-no-jcef-21 = pkgsJetbrains.jetbrains.jdk-no-jcef-21;
+              jcef = pkgsJetbrains.jetbrains.jcef;
+              jcef-21 = pkgsJetbrains.jetbrains.jcef-21;
+            };
+          })
+        ];
+      };
     in
     {
       # Set the backup file extension for home-manager file changes.

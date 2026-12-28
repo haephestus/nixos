@@ -27,10 +27,10 @@ in
 
 {
   # ── JetBrains IDEs ────────────────────────────────────────────────────────
-  # Uncomment whichever IDEs you want. allowUnfree is already set in home.nix.
+  # Disabled: jetbrains-jdk build broken on current nixpkgs bump.
   home.packages = with pkgs; [
     # === Free (with plugins baked in) ===
-    ideaWithPlugins # IntelliJ IDEA Community + Minecraft Dev / NBT / IdeaVim
+    # ideaWithPlugins # IntelliJ IDEA Community + Minecraft Dev / NBT / IdeaVim
     # jetbrains.pycharm-community  # PyCharm Community
     # jetbrains.rider-free         # Rider (free as of 2025)
 

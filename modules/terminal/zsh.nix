@@ -48,6 +48,9 @@
       test-build = "sudo nixos-rebuild build --flake /etc/nixos#harbinger";
       dry-build = "sudo nixos-rebuild dry-activate --flake /etc/nixos#harbinger";
       rehome = "nix run home-manager/master -- switch -b backup --flake /etc/nixos#harbinger";
+      # Combined HM + NixOS switch (uses installed home-manager; run as user, escalates for system).
+      resys = "sudo -H $(which home-manager) switch --flake /etc/nixos#harbinger -b backup && sudo nixos-rebuild switch --flake /etc/nixos#harbinger";
+      resys-test = "sudo -H $(which home-manager) switch --flake /etc/nixos#harbinger -b backup && sudo nixos-rebuild test --flake /etc/nixos#harbinger";
       rollback = "sudo nixos-rebuild switch --rollback --flake /etc/nixos#harbinger";
 
       # --upgrade does nothing with flakes, so update the lock file first
