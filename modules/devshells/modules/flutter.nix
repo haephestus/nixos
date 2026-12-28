@@ -1,4 +1,4 @@
-{ pkgs }:
+{ pkgs, cacheHook ? "" }:
 let
   androidPkgs = pkgs.androidenv.composeAndroidPackages {
     platformVersions = [
@@ -116,8 +116,10 @@ in
     shellHook = ''
       echo "Flutter CLI env with Android SDK + Linux desktop deps"
 
+      ${cacheHook}
+
       # --- 1. Writable Flutter SDK Workaround for NixOS ---
-      FLUTTER_DEST="$HOME/.cache/flutter-sdk-3.41.6"
+      FLUTTER_DEST="$DEV_CACHE_ROOT/flutter-sdk-3.41.6"
       if [ ! -d "$FLUTTER_DEST" ]; then
         echo "-> Creating a local mutable copy of Flutter SDK..."
         mkdir -p "$(dirname "$FLUTTER_DEST")"
@@ -133,7 +135,7 @@ in
       # --- 2. Writable Android SDK Workaround for NixOS ---
       # The directory name includes the SDK store hash, so changing the SDK
       # definition above automatically produces a fresh copy.
-      ANDROID_DEST="$HOME/.cache/android-sdk-${sdkId}"
+      ANDROID_DEST="$DEV_CACHE_ROOT/android-sdk-${sdkId}"
       if [ ! -d "$ANDROID_DEST" ]; then
         echo "-> Creating a local mutable copy of Android SDK (one-time, several GB)..."
         mkdir -p "$(dirname "$ANDROID_DEST")"

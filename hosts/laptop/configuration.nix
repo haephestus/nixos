@@ -20,6 +20,9 @@
     # nvidia drivers
     ../../modules/desktop/nvidia.nix
 
+    # v4l2loopback virtual webcam for Brave/Chromium
+    ../../modules/desktop/virtual-camera.nix
+
     # agentic ai
     ../../modules/ai/coding-agents.nix
 
@@ -78,6 +81,7 @@
         "wheel"
         "uinput"
         "input"
+        "video"
         "docker"
       ];
     };

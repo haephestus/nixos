@@ -148,6 +148,13 @@ in
       env = [
         "AQ_DRM_DEVICES,/dev/dri-gpu-nvidia:/dev/dri-gpu-intel"
       ];
+      input = {
+        # Swaps physical left/right buttons: the right button becomes the
+        # primary (button 1) click. Must live here, not in services.libinput —
+        # that NixOS option only emits an Xorg inputClassSection and is a
+        # no-op on this Wayland-only setup.
+        left_handed = false;
+      };
       cursor = {
         hide_on_key_press = true;
         # no_hardware_cursors = true; # Uncomment this line if your cursor acts glitchy on your Intel/NVIDIA hybrid setup
@@ -246,6 +253,7 @@ in
 
         "$mod, TAB, scrolloverview:overview, toggle all"
         "$mod, D, exec, quickshell ipc call dashboard toggle"
+        "$mod, W, exec, quickshell ipc call wifi toggle"
       ];
 
       bindr = [ "$mod, Super_L, exec, $menu" ];

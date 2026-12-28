@@ -74,7 +74,26 @@ return {
       -- itself (unlike full jupyter installs, which is why this can be
       -- missing on fresh systems); mkdir?("p") is a no-op when present.
       vim.fn.mkdir(vim.fn.stdpath("data") .. "/jupyter/runtime", "p")
+      -- ▼▼▼ highlight code ▼▼▼
+      local function molten_highlights()
+        local set = vim.api.nvim_set_hl
+        set(0, "MoltenVirtualText", { fg = "#a6e3a1" })
+        set(0, "MoltenOutputWin", { fg = "#cdd6f4", bg = "#1e1e2e" })
+        set(0, "MoltenOutputWinNC", { link = "MoltenOutputWin" })
+        set(0, "MoltenOutputBorder", { fg = "#89b4fa" })
+        set(0, "MoltenOutputBorderSuccess", { fg = "#a6e3a1" })
+        set(0, "MoltenOutputBorderFail", { fg = "#f38ba8" })
+        set(0, "MoltenOutputFooter", { fg = "#6c7086" })
+        set(0, "MoltenCell", { bg = "#313244" })
+      end
 
+      molten_highlights()
+
+      vim.api.nvim_create_autocmd("ColorScheme", {
+        callback = molten_highlights,
+        desc = "molten: reapply highlights",
+      })
+      -- ▲▲▲ end of highlight code ▲▲▲
       -- Kernel boot readiness gate for `run_cell`. Empirically (harness e2e):
       -- evaluating before the kernel client finishes booting SILENTLY DROPS
       -- the execution (molten sends `execute` immediately; the still-booting
@@ -184,17 +203,19 @@ return {
           -- stripped host env now requires — re-register with --force
           if had_spec and has_pypath then
             local ks_dir = (
-              vim.env.JUPYTER_DATA_DIR and vim.env.JUPYTER_DATA_DIR ~= ""
-                and vim.env.JUPYTER_DATA_DIR
+              vim.env.JUPYTER_DATA_DIR and vim.env.JUPYTER_DATA_DIR ~= "" and vim.env.JUPYTER_DATA_DIR
               or vim.fn.stdpath("data") .. "/jupyter"
-            ) .. "/kernels/" .. proj_kernel
+            )
+              .. "/kernels/"
+              .. proj_kernel
             local f = io.open(ks_dir .. "/kernel.json", "r")
             if not f then
               need_register = true
             else
               local okj, jdata = pcall(vim.json.decode, f:read("a"))
               f:close()
-              if not okj
+              if
+                not okj
                 or not jdata
                 or type(jdata.env) ~= "table"
                 or type(jdata.env.PYTHONPATH) ~= "string"

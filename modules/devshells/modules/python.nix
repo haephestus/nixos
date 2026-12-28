@@ -6,12 +6,13 @@
 #
 #   * general / web / CLI   → pyshell, pyflask, pyml, pycerebrum (Python 3.13)
 #   * Steward-Daemon        → steward (Python 3.13 + FastAPI; AI deps via venv)
-#   * nix-ld / GUI-capable  → python, fastapi, insight (Python 3.12-era)
+#   * nix-ld / GUI-capable  → python, fastapi, insight (Python 3.13)
 #
-# All shells activate a project venv if one exists; two activation paths are
-# honoured, matching each shell's own docs:
+# All shells activate a project venv if one exists. The first of these wins:
+#   .venv/bin/activate                 (e.g. Sonar)
 #   .env/bin/activate                  (pyshell / pyflask / pyml)
-#   .direnv/python-3.13/bin/activate   (pycerebrum / steward)
+#   .direnv/python-*/bin/activate      (pycerebrum / steward)
+# Activation clears PYTHONPATH so the venv is authoritative (see activateVenv).
 
 let
   inherit (pkgs)
@@ -22,7 +23,6 @@ let
     ;
 
   python313 = pkgs.python313;
-  python312 = pkgs.python312;
   libstdcxx = stdenv.cc.cc.lib;
 
   # General-purpose Python 3.13 base (pyshell / pyflask / pyml / pycerebrum).
@@ -68,8 +68,12 @@ let
   ];
 
   # nix-ld shells (python / fastapi / insight) share this base.
+  # Keep the interpreter and the python3xxPackages.* in buildInputs on the SAME
+  # minor version. Mixing them (python312 interpreter + python313Packages) puts
+  # 3.13 site-packages on PYTHONPATH for a 3.12 interpreter, which is how the
+  # "numpy compiled for 3.13" ABI error happens.
   baseBuildInputs = with pkgs; [
-    python312
+    python313
     virtualenv
     python313Packages.pip
     gcc
@@ -142,10 +146,37 @@ let
     ];
   };
   commonShellHook = ''
-    echo "Python312 dev shell"
+    echo "Python 3.13 dev shell"
 
     export NIX_LD_LIBRARY_PATH="$NIX_LD_LIBRARY_PATH"
     export LD_LIBRARY_PATH="$NIX_LD_LIBRARY_PATH:$LD_LIBRARY_PATH"
+  '';
+
+  # Activate a project venv if one exists, and make it authoritative.
+  #
+  # mkShell exports PYTHONPATH pointing at every python3Packages.* store path in
+  # buildInputs. Those entries sit *before* the venv's site-packages on sys.path,
+  # so without clearing it:
+  #   * `pip install` sees nix's copy of a package as already satisfied and
+  #     silently installs nothing into the venv, and
+  #   * imports resolve to the nix packages, not the venv's.
+  # Clearing PYTHONPATH makes the venv behave like a normal venv. Nix packages
+  # remain available in shells/projects that do not activate a venv.
+  activateVenv = ''
+    for _venv in .venv .env .direnv/python-*; do
+      if [ -f "$_venv/bin/activate" ]; then
+        source "$_venv/bin/activate"
+        unset PYTHONPATH
+        export PYTHONNOUSERSITE=1
+        echo "→ venv: $VIRTUAL_ENV"
+        if ! python -c "import ipykernel" >/dev/null 2>&1; then
+          echo "⚠  venv has no ipykernel — Jupyter/Molten kernels will hang."
+          echo "   fix: env -u PYTHONPATH pip install ipykernel"
+        fi
+        break
+      fi
+    done
+    unset _venv
   '';
 in
 {
@@ -155,10 +186,8 @@ in
     buildInputs = pyBase ++ [ pkgs.python313Packages.watchdog ];
     shellHook = ''
       export LD_LIBRARY_PATH=${libstdcxx}/lib:${pkgs.zstd}/lib:$LD_LIBRARY_PATH
-      echo "🐍 General Python 3.12 Dev Shell Loaded"
-      if [ -f .env/bin/activate ]; then
-        source .env/bin/activate
-      fi
+      echo "🐍 General Python 3.13 Dev Shell Loaded"
+      ${activateVenv}
     '';
   };
 
@@ -168,9 +197,7 @@ in
     shellHook = ''
       export LD_LIBRARY_PATH=${libstdcxx}/lib:$LD_LIBRARY_PATH
       echo "🌐 Flask Webdev Python Shell Loaded"
-      if [ -f .env/bin/activate ]; then
-        source .env/bin/activate
-      fi
+      ${activateVenv}
     '';
   };
 
@@ -195,9 +222,7 @@ in
     shellHook = ''
       export LD_LIBRARY_PATH=${libstdcxx}/lib:$LD_LIBRARY_PATH
       echo "🧠 Machine Learning Python Shell Loaded"
-      if [ -f .env/bin/activate ]; then
-        source .env/bin/activate
-      fi
+      ${activateVenv}
     '';
   };
 
@@ -218,9 +243,7 @@ in
       export TESSDATA_PREFIX="${pkgs.tesseract}/share/tessdata"
 
       echo "🧠 Cerebrum-Daemon Shell Loaded (with OCR & PyMuPDF capabilities)"
-      if [ -f .direnv/python-3.13/bin/activate ]; then
-        source .direnv/python-3.13/bin/activate
-      fi
+      ${activateVenv}
     '';
   };
 
@@ -234,18 +257,39 @@ in
 
       # Project venv for the pip-only AI deps (langchain, ollama, chromadb/lancedb).
       if [ ! -d .direnv/python-3.13 ]; then
-        echo "→ first run: python -m venv .direnv/python-3.13 && pip install langchain ollama chromadb"
+        echo "→ first run: python -m venv .direnv/python-3.13"
+        echo "  then re-enter this shell (venv auto-activates) and: pip install langchain ollama chromadb"
       fi
-      if [ -f .direnv/python-3.13/bin/activate ]; then
-        source .direnv/python-3.13/bin/activate
-      fi
+      ${activateVenv}
     '';
   };
+
+  # ── Pulse (Django + Neon) ────────────────────────────────────────────────
+  # Strictly for /mnt/nixfiles/projects/pulse: Python app + Neon CLI.
+  # `neon` is a real executable (not a shell alias) so direnv shells can use it.
+  pulse =
+    let
+      neon = pkgs.writeShellScriptBin "neon" ''
+        exec ${pkgs.nodejs_22}/bin/npx --yes neon@latest "$@"
+      '';
+    in
+    pkgs.mkShell {
+      name = "pulse";
+      buildInputs = pyBase ++ [
+        pkgs.nodejs_22
+        neon
+      ];
+      shellHook = ''
+        export LD_LIBRARY_PATH=${libstdcxx}/lib:${pkgs.zstd}/lib:$LD_LIBRARY_PATH
+        echo "🫀 Pulse (Django/Python + Neon CLI) shell loaded"
+        ${activateVenv}
+      '';
+    };
 
   # ── nix-ld / GUI-capable ──────────────────────────────────────────────────
   python = pkgs.mkShell {
     buildInputs = baseBuildInputs;
-    shellHook = commonShellHook;
+    shellHook = commonShellHook + activateVenv;
     inherit (baseLDenv) NIX_LD NIX_LD_LIBRARY_PATH;
   };
 
@@ -272,29 +316,32 @@ in
         python313Packages.python-dateutil
         python313Packages.python-multipart
       ]);
-    shellHook = commonShellHook + ''
-      export PGDATA=$PWD/.postgres
-      export PGHOST=$PWD/.postgres
+    shellHook =
+      commonShellHook
+      + activateVenv
+      + ''
+        export PGDATA=$PWD/.postgres
+        export PGHOST=$PWD/.postgres
 
-      export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.browsers}
-      export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
-      export PLAYWRIGHT_HOST_PLATFORM_OVERIDE="ubunut-24.04"
+        export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.browsers}
+        export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
+        export PLAYWRIGHT_HOST_PLATFORM_OVERIDE="ubunut-24.04"
 
-      # Create the lock file directory postgres expects.
-      mkdir -p $PWD/.postgres/run
-      export PGDATA=$PWD/.postgres
-      export PGUSER=$(whoami)
+        # Create the lock file directory postgres expects.
+        mkdir -p $PWD/.postgres/run
+        export PGDATA=$PWD/.postgres
+        export PGUSER=$(whoami)
 
-      if [ ! -f $PGDATA/PG_VERSION ]; then
-        echo "Initializing PostgreSQL..."
-        initdb --auth=trust --no-locale --encoding=UTF8
-      fi
+        if [ ! -f $PGDATA/PG_VERSION ]; then
+          echo "Initializing PostgreSQL..."
+          initdb --auth=trust --no-locale --encoding=UTF8
+        fi
 
-      pg_ctl status -o "-k $PWD/.postgres/run" || \
-      pg_ctl start -o "-k $PWD/.postgres/run -h \"\"" -l $PGDATA/postgres.log
+        pg_ctl status -o "-k $PWD/.postgres/run" || \
+        pg_ctl start -o "-k $PWD/.postgres/run -h \"\"" -l $PGDATA/postgres.log
 
-      createdb pixelparty 2>/dev/null || true
-    '';
+        createdb pixelparty 2>/dev/null || true
+      '';
     inherit (baseLDenv) NIX_LD NIX_LD_LIBRARY_PATH;
   };
 
@@ -362,7 +409,7 @@ in
         numpy
         pip
       ]);
-    shellHook = commonShellHook;
+    shellHook = commonShellHook + activateVenv;
     inherit (baseLDenv) NIX_LD NIX_LD_LIBRARY_PATH;
   };
 }

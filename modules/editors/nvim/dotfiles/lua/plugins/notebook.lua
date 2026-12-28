@@ -102,9 +102,28 @@ return {
             vim.api.nvim_buf_set_lines(0, end_line + 1, end_line + 1, false, { cell_marker, "" })
           end
 
+          -- "##" terminator: NN treats everything up to the next `# %%` as
+          -- part of the cell, which includes any comment block that sits
+          -- between this cell's code and the next marker. If the cell
+          -- contains a bare "##" line, end the evaluated range there so the
+          -- output anchors directly under "##" instead of under that
+          -- trailing comment block. Cells without "##" are unaffected.
+          -- start_line / end_line are 1-indexed and inclusive.
+          local cell_lines = vim.api.nvim_buf_get_lines(0, start_line - 1, end_line, false)
+          for i, text in ipairs(cell_lines) do
+            if text:match("^##%s*$") then
+              end_line = start_line + i - 1
+              break
+            end
+          end
+
+          -- Anchor at the end column of the (possibly shortened) last line.
+          -- The code sent to the kernel is unchanged apart from now stopping
+          -- at "##", which is a comment anyway.
           local last_line = vim.api.nvim_buf_get_lines(0, end_line - 1, end_line, true)[1] or ""
           local ok, _ = pcall(vim.fn.MoltenEvaluateRange, start_line, end_line, 1, #last_line + 1)
           if not ok then
+            -- No kernel attached yet: start one so the next run works.
             vim.cmd("MoltenInit")
             return false
           end

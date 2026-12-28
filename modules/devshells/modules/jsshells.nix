@@ -1,4 +1,4 @@
-{ pkgs }:
+{ pkgs, cacheHook ? "" }:
 
 {
   nodejs_22 = pkgs.mkShell {
@@ -9,6 +9,7 @@
       live-server
       vercel-pkg
     ];
+    shellHook = cacheHook;
   };
 
   bun = pkgs.mkShell {
@@ -16,5 +17,6 @@
     buildInputs = with pkgs; [
       bun
     ];
+    shellHook = cacheHook;
   };
 }

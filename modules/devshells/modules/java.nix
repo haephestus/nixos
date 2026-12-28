@@ -1,5 +1,6 @@
 {
   pkgs ? import <nixpkgs>,
+  cacheHook ? "",
 }:
 
 let
@@ -83,6 +84,7 @@ let
   # Common shellHook: pin a default JDK but always expose both 17 and 21 so a
   # project can reach either. `defaultJdk` is a derivation (e.g. pkgs.openjdk17).
   javaEnvHook = defaultJdk: label: ''
+    ${cacheHook}
     export JAVA_HOME_17=${pkgs.openjdk17}
     export JAVA_HOME_21=${pkgs.openjdk21}
     export JAVA_HOME=${defaultJdk}

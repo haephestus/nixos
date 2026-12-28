@@ -3,133 +3,209 @@ import Quickshell.Wayland
 import Quickshell.Io
 import Quickshell.Hyprland
 import QtQuick
-import QtQuick.Layouts
 
 PanelWindow {
     id: bar
 
-    // Theme
-    property color colBg: "#1a1b26"
-    property color colFg: "#a9b1d6"
-    property color colMuted: "#444b6a"
+    // Palette
+    property color colFg: "#c0caf5"
+    property color colMuted: "#6c7399"
     property color colCyan: "#0db9d7"
     property color colBlue: "#7aa2f7"
     property color colYellow: "#e0af68"
+    property color colRed: "#f7768e"
     property string fontFamily: "DaddyTimeMono Nerd Font"
-    property int fontSize: 14
 
-    // Floating geometry
-    property int barMargin: 8    // gap from screen edges
-    property int barHeight: 40
-    property int barRadius: 12
+    // Scale against a 1366px-wide reference: at that width everything is
+    // 0.7x the old bar (14px font -> 10px, 40px height -> 28px). Wider
+    // monitors scale up, narrower ones bottom out at 0.6x.
+    property real uiScale: Math.max(
+        0.6,
+        Math.min(1.2, (screen ? screen.width : 1366) / 1366 * 0.7)
+    )
+    property int barHeight: Math.round(40 * uiScale)
+    property int fontSize: Math.max(9, Math.round(14 * uiScale))
 
-    // System data
+    // Live system data
     property int cpuUsage: 0
     property int memUsage: 0
-    property var lastCpuIdle: 0
-    property var lastCpuTotal: 0
+    property string netState: "offline"
+    property var lastCpu: null
 
-    // Follow the focused monitor: park the bar on whichever output currently
-    // has focus. Verified live on Quickshell 0.3.0 — runtime setScreen works.
+    // Follow the focused monitor.
     screen: Quickshell.screens.find(s => s.name === Hyprland.focusedMonitor?.name) ?? Quickshell.screens[0]
 
-    // Passive overlay: never take keyboard focus (fixes the bar eating keys)
+    // Passive overlay: never take keyboard focus.
     focusable: false
 
-    // Disable hot reload: 0.3.0 segfaults when a window with an explicit
-    // `screen` is reloaded (confirmed: reload -> stack trace -> crash handler
-    // relaunch). NOTE: this must live in a component file, NOT shell.qml —
-    // the root entry file's Component.onCompleted fails to compile with
-    // "Non-existent attached object" on 0.3.0. Restart quickshell manually
-    // after changing config files.
-    Component.onCompleted: {
-        Quickshell.watchFiles = false
-    }
-
-    anchors.top: true
-    anchors.left: true
-    anchors.right: true
-
-    // Window itself spans full width but is transparent,
-    // reserve space for the floating bar + margin
-    implicitHeight: barHeight + barMargin
+    // See-through: the window itself has no background, only glyphs.
     color: "transparent"
 
-    // exclusive zone so windows don't overlap the bar's reserved space
-    exclusiveZone: barHeight + barMargin
+    anchors {
+        top: true
+        left: true
+        right: true
+    }
 
-    Rectangle {
-        id: pill
+    implicitHeight: barHeight
+    exclusiveZone: barHeight
 
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.topMargin: bar.barMargin
-        anchors.leftMargin: bar.barMargin
-        anchors.rightMargin: bar.barMargin
+    // Hot reload with an explicit `screen` segfaults on Quickshell 0.3.x.
+    // Restart quickshell after editing config files instead.
+    Component.onCompleted: {
+        Quickshell.watchFiles = false
+        statsProc.running = true
+    }
 
-        height: bar.barHeight
-        radius: bar.barRadius
-        color: bar.colBg
+    Process {
+        id: statsProc
+        command: ["sh", Quickshell.shellPath("system-stats.sh")]
+        stdout: SplitParser {
+            onRead: line => bar.parseLine(line)
+        }
+    }
 
-        border.color: bar.colMuted
-        border.width: 1
+    Timer {
+        interval: 2000
+        running: true
+        repeat: true
+        onTriggered: statsProc.running = true
+    }
 
-        RowLayout {
-            anchors.fill: parent
-            anchors.leftMargin: 14
-            anchors.rightMargin: 14
-            spacing: 8
+    function parseLine(line) {
+        const p = line.trim().split(/\s+/)
 
-            // Workspaces
-            Repeater {
-                model: 7
-                Text {
-                    property var ws: Hyprland.workspaces.values.find(w => w.id === index + 1)
-                    property bool isActive: Hyprland.focusedWorkspace?.id === (index + 1)
-                    text: index + 1
-                    color: isActive ? bar.colCyan : (ws ? bar.colBlue : bar.colMuted)
-                    font { family: bar.fontFamily; pixelSize: bar.fontSize; bold: true }
-                    MouseArea {
-                        anchors.fill: parent
-                        onClicked: Hyprland.dispatch("workspace " + (index + 1))
-                    }
-                }
+        if (p[0] === "cpu" && p.length >= 9) {
+            const v = p.slice(1, 9).map(Number)
+            const idle = v[3] + v[4]
+            const total = v.reduce((a, b) => a + b, 0)
+
+            if (lastCpu !== null && total > lastCpu.total) {
+                const dIdle = idle - lastCpu.idle
+                const dTotal = total - lastCpu.total
+                cpuUsage = Math.max(
+                    0,
+                    Math.min(100, Math.round(100 * (1 - dIdle / dTotal)))
+                )
             }
 
-            Item { Layout.fillWidth: true }
+            lastCpu = { idle: idle, total: total }
+        } else if (p[0] === "mem" && p.length >= 3) {
+            const total = Number(p[1])
+            const avail = Number(p[2])
 
-            // Clock
-            Text {
-                id: clock
-                color: bar.colBlue
-                font { family: bar.fontFamily; pixelSize: bar.fontSize; bold: true }
-                text: Qt.formatDateTime(new Date(), "ddd, MMM dd - HH:mm")
-                Timer {
-                    interval: 1000
-                    running: true
-                    repeat: true
-                    onTriggered: clock.text = Qt.formatDateTime(new Date(), "ddd, MMM dd - HH:mm")
-                }
+            if (total > 0) {
+                memUsage = Math.max(
+                    0,
+                    Math.min(100, Math.round(100 * (total - avail) / total))
+                )
+            }
+        } else if (p[0] === "net" && p.length >= 2) {
+            netState = p[1]
+        }
+    }
+
+    Item {
+        anchors.fill: parent
+
+        // Current workspace only.
+        Text {
+            anchors.left: parent.left
+            anchors.leftMargin: Math.round(12 * bar.uiScale)
+            anchors.verticalCenter: parent.verticalCenter
+
+            text: String(Hyprland.focusedWorkspace?.id ?? 1)
+            color: bar.colCyan
+            font {
+                family: bar.fontFamily
+                pixelSize: bar.fontSize
+                bold: true
+            }
+            style: Text.Outline
+            styleColor: "#99000000"
+        }
+
+        // True screen-centre, independent of the left/right group widths.
+        Text {
+            id: clock
+            anchors.centerIn: parent
+
+            color: bar.colFg
+            font {
+                family: bar.fontFamily
+                pixelSize: bar.fontSize
+                bold: true
+            }
+            style: Text.Outline
+            styleColor: "#99000000"
+
+            Timer {
+                interval: 1000
+                running: true
+                repeat: true
+                onTriggered: clock.text = Qt.formatTime(new Date(), "HH:mm")
             }
 
-            Item { Layout.fillWidth: true }
+            Component.onCompleted: clock.text = Qt.formatTime(new Date(), "HH:mm")
+        }
 
-            // CPU
+        Row {
+            anchors.right: parent.right
+            anchors.rightMargin: Math.round(12 * bar.uiScale)
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Math.round(10 * bar.uiScale)
+
             Text {
-                text: "CPU: " + cpuUsage + "%"
+                text: "cpu " + bar.cpuUsage + "%"
                 color: bar.colYellow
-                font { family: bar.fontFamily; pixelSize: bar.fontSize; bold: true }
+                font {
+                    family: bar.fontFamily
+                    pixelSize: bar.fontSize
+                    bold: true
+                }
+                style: Text.Outline
+                styleColor: "#99000000"
             }
-            Rectangle { width: 1; height: 16; color: bar.colMuted }
 
-            // Memory
-            Text {
-                text: "Mem: " + memUsage + "%"
-                color: bar.colCyan
-                font { family: bar.fontFamily; pixelSize: bar.fontSize; bold: true }
+            Rectangle {
+                width: 1
+                height: bar.fontSize
+                color: bar.colMuted
+                opacity: 0.6
+                anchors.verticalCenter: parent.verticalCenter
             }
-            Rectangle { width: 1; height: 16; color: bar.colMuted }
-          }
+
+            Text {
+                text: "mem " + bar.memUsage + "%"
+                color: bar.colCyan
+                font {
+                    family: bar.fontFamily
+                    pixelSize: bar.fontSize
+                    bold: true
+                }
+                style: Text.Outline
+                styleColor: "#99000000"
+            }
+
+            Rectangle {
+                width: 1
+                height: bar.fontSize
+                color: bar.colMuted
+                opacity: 0.6
+                anchors.verticalCenter: parent.verticalCenter
+            }
+
+            Text {
+                text: "net " + bar.netState
+                color: bar.netState === "offline" ? bar.colRed : bar.colBlue
+                font {
+                    family: bar.fontFamily
+                    pixelSize: bar.fontSize
+                    bold: true
+                }
+                style: Text.Outline
+                styleColor: "#99000000"
+            }
+        }
     }
 }
