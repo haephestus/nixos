@@ -142,9 +142,12 @@ in
     enable = true;
     systemd.enable = true;
     configType = "hyprlang";
-    plugins = [ scrolloverview ];
 
     settings = {
+      # Load via Hyprland config (not HM's plugins -> exec-once hyprctl plugin load)
+      # to avoid dispatcher-not-found race at config parse time.
+      plugin = [ "${scrolloverview}/lib/libscrolloverview.so" ];
+
       env = [
         "AQ_DRM_DEVICES,/dev/dri-gpu-nvidia:/dev/dri-gpu-intel"
       ];

@@ -26,8 +26,18 @@
     allowUnfree = true;
 
     cudaSupport = true;
+    # GTX 1050 (Pascal, sm_61) — the newest CUDA that still supports it is 12.x.
+    # Keep this in sync with the overlay below.
     cudaCapabilities = [ "6.1" ];
   };
+
+  # nixpkgs default cudaPackages moved to CUDA 13.5, which dropped sm_61.
+  # Pin the package set to 12.8 so ollama-cuda (and any other CUDA pkg) evaluates.
+  nixpkgs.overlays = [
+    (final: prev: {
+      cudaPackages = prev.cudaPackages_12_8;
+    })
+  ];
 
   # Mesa for the iGPU that now renders the desktop.
   hardware.graphics.enable = true;
