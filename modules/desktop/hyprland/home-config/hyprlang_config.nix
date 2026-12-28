@@ -269,7 +269,7 @@ in
       hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 
       hl.on("hyprland.start", function()
-        hl.exec_cmd("pgrep -x swww-daemon >/dev/null || swww-daemon &")
+        hl.exec_cmd("pgrep -x awww-daemon >/dev/null || awww-daemon &")
         hl.exec_cmd("sleep 0.5 && waypaper --restore")
       end)
 
@@ -619,7 +619,7 @@ in
     [Settings]
     language = en
     folder = /home/harbinger/Pictures/tokyonight
-    backend = swww
+    backend = awww
     monitors = All
     EOF
         fi
